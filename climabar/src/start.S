@@ -6,7 +6,8 @@
 
 /* Fixed entry points at the start of the module (0xe9000000, checked by lds/climabar.lds): init.axf calls them
  * directly once tools/patch_initaxf.py has put their addresses in its tables, so they must not move.
- * 0xe9000000 + 8 * i: text of preset button i+1 (ViewShowStrSubFreq<i+1>), see preset_text in climabar.c */
+ * 0xe9000000 + 8 * i (i = 0..5): text of preset button i+1 (ViewShowStrSubFreq<i+1>), see preset_text in climabar.c
+ * 0xe9000030 (entry 6): outside temperature in the status bar (ViewShowStrOutTemperature), see outside_temp_text */
 #ifndef MINIMAL                            /* the minimal test module (make minimal) has no hooks */
 	.globl climabar_hooks
 climabar_hooks:
@@ -15,6 +16,8 @@ climabar_hooks:
 	li	a1, \i
 	j	preset_text
 	.endr
+	.balign 8
+	j	outside_temp_text
 	.balign 8
 #endif
 

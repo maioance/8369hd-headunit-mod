@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../emulator/tools'))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../climabar/tools'))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../tools'))
 from uidata import UiData, Window, I, rec_name        # noqa: E402
-from add_belt_control import add_belt                 # noqa: E402
+from add_belt_control import add_belt, add_out_temp   # noqa: E402
 from build_volume_bar import image_blob               # noqa: E402
 from fetch_icons import svg, render                   # noqa: E402
 from extract_images import decode                     # noqa: E402
@@ -462,6 +462,7 @@ def bt_music(u):
         base = glass_circle(size, True) if pressed else Image.new('RGBA', size, (0, 0, 0, 0))
         u.images[k] = image_blob(centred(base, material(name, TEXT, 52)))
     symbols(u, MUSIC_BAR, px=BAR_PX)
+    add_out_temp(u, label='BtMusic')
     add_belt(u, BELT_PNG, label='BtMusic')
     set_text(u, 'ViewShowStrTitle', MUSIC_TITLE)
     scroll_texts(u, {'ViewShowStrID3Title'}, window=1)        # the song name on the page (not the title bar)
@@ -612,6 +613,7 @@ def system_bar(u):
     bottom_same_when_pressed(u)
     symbols(u, SYSTEM_BAR, px=BAR_PX)
     symbols(u, SYSTEM_BAR_BOTTOM, px=BAR_BOTTOM_PX)
+    add_out_temp(u, label='SystemBar')
     add_belt(u, BELT_PNG, label='SystemBar')
 
 

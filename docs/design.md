@@ -43,17 +43,20 @@ The stock firmware's accent was teal; stock art that keeps it is turned white-gr
   four): carbon & crimson, honeycomb vignette, pure night, ambient horizon. Baseline JPEG, 4:4:4.
 - **Home** (`home/build_home.py`, `HOME_STYLE=grid`): six glass tiles on one page (2 x 3), each a thin ring with the
   symbol and a short red arc on top, label below.
-- **Status bar:** the red line with a soft glow, brightest in the middle.
+- **Status bar:** the red line with a soft glow, brightest in the middle; outside temperature from the CAN box after
+  the clock in the same font and style.
 - **Lists** (Setup, Language, Radio PTY): see-through rows with a hairline; selected / pressed: glass + red bar.
 - **Sliders:** grey track, red fill. **Switches:** grey / red track, white knob.
 - **Icons:** Material Symbols Rounded (`climabar/icons_src/`), white-grey.
-- **Home widgets** (`climabar/layout.json` `home_widgets`): glass chips under the tiles, symbol + value (outside
-  temperature, fuel, battery); only on Home, only once the car has sent data, hidden while the climate strip is up.
+- **Home widgets** (`climabar/layout.json` `home_widgets`, disabled by default): optional glass chips under the tiles
+  (fuel, battery); only on Home, only once the car has sent data, hidden while the climate strip is up.
 - **Apps:** all eight on one page (4 x 2), glass cards without the ring, so the screen does not read as Home.
 - **Connect screens** (wireless CarPlay / Android Auto): phone - link - car illustration, a short instruction, the
   Bluetooth name to look for in white.
 - **Climate strip** (`climabar/layout.json`): A/C, AUTO, SYNC, air intake, MAX, REAR as symbol + label; temperatures in
-  Noto Sans; the fan panel with 7 bars, or the airflow pictogram right after an airflow change.
+  Noto Sans (vertically centred in the lower row); the fan panel with 7 bars, or the airflow pictogram right after an
+  airflow change. **Volume popup** (`vehicle/build_volume_popup.py`): slides down over the status bar at ~90% opacity
+  (5-bit alpha `28/31`), matching the climate strip over Android Auto / CarPlay.
 
 ## Fonts
 

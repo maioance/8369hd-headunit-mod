@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../tools'))
 from uidata import UiData, Window                     # noqa: E402
 from build_volume_bar import image_blob               # noqa: E402
 from fetch_icons import svg, render                   # noqa: E402
-from add_belt_control import add_belt                 # noqa: E402
+from add_belt_control import add_belt, add_out_temp   # noqa: E402
 import wallpapers                                     # noqa: E402  (home/wallpapers.py)
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../bt'))
 from build_bt import symbols, header, SYSTEM_BAR, BAR_PX   # noqa: E402
@@ -778,6 +778,7 @@ def main(src, out, wall_dir=None):
     u.windows[0] = (Window(bytes(raw), base), base)
     symbols(u, {k: SYSTEM_BAR[v] for k, v in HOME_BAR.items()}, px=BAR_PX)
     header(u, 17)
+    add_out_temp(u, label='Main')
     add_belt(u, os.path.join(os.path.dirname(__file__), '../climabar/assets/belt.png'), label='Main')
     open(out, 'wb').write(u.build())
     print(f'{out}: restyled ({HOME_STYLE})')
@@ -809,6 +810,7 @@ def main_layout(u, out, font_px=32):
     u.windows[0] = (Window(bytes(raw), base), base)
     symbols(u, {k: SYSTEM_BAR[v] for k, v in HOME_BAR.items()}, px=BAR_PX)
     header(u, 17)
+    add_out_temp(u, label='Main')
     add_belt(u, os.path.join(os.path.dirname(__file__), '../climabar/assets/belt.png'), label='Main')
     open(out, 'wb').write(u.build())
     print(f'{out}: restyled ({HOME_STYLE}, one page)')

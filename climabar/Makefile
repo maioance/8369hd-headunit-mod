@@ -38,7 +38,7 @@ icons:
 # (FW = the unpacked stock rootfs, firmware/8369HD_unpacked/data_udisk.fex.out)
 FW ?= ../firmware/8369HD_unpacked/data_udisk.fex.out
 assets: icons
-	python3 tools/import_vehicle_assets.py $(FW)/apps/Data/CarComputer.data assets
+	python3 tools/import_vehicle_assets.py "$(FW)/apps/Data/CarComputer.data" assets
 
 # the minimal test module (docs/safety.md): same name, type and load address as climabar.mod, no display work.
 # THREAD=1: also creates and names its thread like climabar.mod, then sleeps. Output: build/minimal.mod - install it

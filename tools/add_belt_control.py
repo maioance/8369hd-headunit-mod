@@ -24,6 +24,10 @@ NAME = 'ViewShowImageDashSeatBelt'
 STATE_ON = ord('n')                    # handler: belt variable != 0
 STATE_OFF = ord('c')                   # handler: belt variable == 0
 
+OUT_TEMP_NAME = 'ViewShowStrOutTemperature'
+BAR_SHIFT_IMGS = {'ViewShowImageUsbInstert', 'ViewShowImageBtConnect', 'ViewShowImageMute', 'ViewShowImageVmMute', NAME}
+BAR_SHIFT_STRS = {'ViewShowStrVolume', 'ViewShowStrVmVolume', 'ViewShowStrTimeStatic', 'ViewShowStrAmPm'}
+
 
 def add_child(w: Window, base: int, rec: bytes, typ: int) -> Window:
     """the window with rec appended as its last child (records stay contiguous after the (type, offset) pairs)"""
@@ -68,6 +72,44 @@ def add_belt(u: UiData, png, dx=-70, label=''):
         u.windows[k] = (add_child(w, base, bytes(rec), 4), base)
         done += 1
         print(f'{label}: {NAME} in {rec_name(w.raw, 0) or "window " + str(k)} at x={x}')
+    return done
+
+
+def add_out_temp(u: UiData, shift=-10, x=935, width=85, label=''):
+    """shift the right-hand status-bar items slightly left and add ViewShowStrOutTemperature after the clock"""
+    done = 0
+    for k, (w, base) in enumerate(u.windows):
+        kids = w.children(base)
+        names = [rec_name(w.raw, o) for _, o in kids]
+        if 'ViewShowStrTimeStatic' not in names or OUT_TEMP_NAME in names:
+            continue
+        raw = bytearray(w.raw)
+        time_rec = None
+        for t, o in kids:
+            nm = rec_name(raw, o)
+            if t == 4 and nm in BAR_SHIFT_IMGS:
+                ix = struct.unpack_from('<i', raw, o + 0xd4)[0]
+                struct.pack_into('<i', raw, o + 0xd4, ix + shift)
+            elif t == 0 and nm in BAR_SHIFT_STRS:
+                sx, sy, sw, sh = struct.unpack_from('<iiII', raw, o + 0x19c)
+                if nm == 'ViewShowStrTimeStatic':
+                    time_rec = bytearray(raw[o:o + U(raw, o)])
+                max_w = {'ViewShowStrVolume': 42, 'ViewShowStrVmVolume': 42,
+                         'ViewShowStrTimeStatic': 68, 'ViewShowStrAmPm': 58}[nm]
+                struct.pack_into('<iiII', raw, o + 0x19c, sx + shift, sy, min(sw, max_w), sh)
+            elif t == 0 and nm == 'ViewShowStrTitle':
+                sx, sy, sw, sh = struct.unpack_from('<iiII', raw, o + 0x19c)
+                if sx >= 400 and sx + sw > 630:
+                    struct.pack_into('<iiII', raw, o + 0x19c, 400, sy, 230, sh)
+        assert time_rec is not None
+        set_name(time_rec, 0, OUT_TEMP_NAME)
+        time_rec[0xd4:0x19c] = b'\0' * (0x19c - 0xd4)          # empty initial text until CAN data arrives
+        _, ty, _, th = struct.unpack_from('<iiII', time_rec, 0x19c)
+        struct.pack_into('<iiII', time_rec, 0x19c, x, ty, width, th)
+        w2 = Window(bytes(raw), base)
+        u.windows[k] = (add_child(w2, base, bytes(time_rec), 0), base)
+        done += 1
+        print(f'{label}: {OUT_TEMP_NAME} in {rec_name(w2.raw, 0) or "window " + str(k)} at x={x}')
     return done
 
 

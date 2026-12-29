@@ -26,9 +26,9 @@ enum { AC_REARLIGHT = 0, AC_MAXFRONT = 4, AC_DUAL = 8, AC_AUTOLOW = 12, AC_AUTOH
        AC_ON = 24, AC_FAN = 28, AC_FLOW_WINDSHIELD = 36, AC_FLOW_FACE = 40, AC_FLOW_FEET = 44,
        AC_TEMP_L = 48, AC_TEMP_R = 49, AC_AUTOCYCLE = 68, AC_SNAPSHOT = 72,
        AC_BOOT = 116, AC_DOOR_RR = 120, AC_DOOR_RL = 124, AC_DOOR_FR = 128, AC_DOOR_FL = 132,
-       AC_BELT_DRIVER = 104, AC_BELT_PASSENGER = 168,
-       /* the trip computer's data from the CAN box (Raise 0x41 sub 2): AC_VEHICLE != 0 once some has come */
-       AC_VEHICLE = 112, AC_BATTERY = 144 /* 0.01 V */, AC_OUTSIDE = 148 /* 0.1 °C */, AC_FUEL = 156 /* litres */ };
+       AC_BELT_DRIVER = 104, AC_HANDBRAKE = 112, AC_BELT_PASSENGER = 168,
+       /* the trip computer's data from the CAN box (Raise 0x41 sub 2) */
+       AC_BATTERY = 144 /* 0.01 V */, AC_OUTSIDE = 148 /* 0.1 °C */, AC_ODOMETER = 152, AC_FUEL = 156 /* litres */ };
 /* temperature codes: VW CAN box 0 = LO, 31 = HI, else 17.5 + 0.5 * v; other boxes use 254 / 255 */
 #define IS_TEMP_LO(c) ((c) == 0 || (c) == 254)
 #define IS_TEMP_HI(c) ((c) == 31 || (c) == 255)
@@ -468,6 +468,47 @@ void preset_text(char *buf, long i, long unused, int32_t *cache, int32_t *dirty)
 	buf[len] = 0;
 }
 
+/* a value's text: v (tenths when tenths != 0), then an optional two-byte UTF-8 unit sign (little end first: 0xb0c2 =
+ * c2 b0 = "°") or a space, then the unit letter. Built in place: no string constants (small data). */
+static void widget_text(char *b, int v, int tenths, int sign, char unit)
+{
+	int n = 0;
+	if (v < 0) { b[n++] = '-'; v = -v; }
+	int whole = tenths ? v / 10 : v;
+	char d[10];
+	int k = 0;
+	do { d[k++] = (char)('0' + whole % 10); whole /= 10; } while (whole && k < 9);
+	while (k) b[n++] = d[--k];
+	if (tenths) { b[n++] = '.'; b[n++] = (char)('0' + v % 10); }
+	if (sign) { b[n++] = (char)(sign & 0xff); b[n++] = (char)(sign >> 8); } else b[n++] = ' ';
+	b[n++] = unit;
+	b[n] = 0;
+}
+
+/* true once the CAN box has sent trip computer data (battery / outside temp / odometer / fuel non-zero) */
+static int vehicle_data_ok(const uint8_t *cs)
+{
+	return in_ram((uintptr_t)cs) &&
+	       (field(cs, AC_BATTERY) || field(cs, AC_OUTSIDE) || field(cs, AC_ODOMETER) || field(cs, AC_FUEL));
+}
+
+/* Outside temperature in the status bar (ViewShowStrOutTemperature, called through climabar_hooks + 48, see
+ * tools/patch_initaxf.py out_temp_binding): blank until the CAN box has sent trip computer data,
+ * then e.g. "21.5°C" / "-3.5°C", drawn natively by the firmware in the same style as the clock and volume. */
+void outside_temp_text(char *buf, long a1, long a2, int32_t *cache, int32_t *dirty)
+{
+	const uint8_t *cs = *CLIMATE_PTR;
+	int valid = vehicle_data_ok(cs);
+	int v = valid ? field(cs, AC_OUTSIDE) : 0;
+	int32_t key = valid ? (int32_t)(0x40000000 | (v & 0x3fffffff)) : 0x20000000;
+	(void)a1; (void)a2;
+	if (*cache == key) return;
+	*cache = key;
+	*dirty = 1;
+	if (valid) widget_text(buf, v, 1, 0xb0c2, 'C');
+	else buf[0] = 0;
+}
+
 /* ---- overlay: one full-screen layer (ch1, layer 2) for everything outside the climate strip ---- */
 #if OVERLAY
 #define OV_W 1024
@@ -518,25 +559,6 @@ static MAYBE_UNUSED void ov_blit_scaled(const img_t *im, int x, int y, int pct)
 		}
 	}
 }
-
-#if HOME_WIDGETS
-/* a widget's text: v (tenths when tenths != 0), then an optional two-byte UTF-8 unit sign (little end first: 0xb0c2 =
- * c2 b0 = "°") or a space, then the unit letter. Built in place: no string constants (small data). */
-static void widget_text(char *b, int v, int tenths, int sign, char unit)
-{
-	int n = 0;
-	if (v < 0) { b[n++] = '-'; v = -v; }
-	int whole = tenths ? v / 10 : v;
-	char d[10];
-	int k = 0;
-	do { d[k++] = (char)('0' + whole % 10); whole /= 10; } while (whole && k < 9);
-	while (k) b[n++] = d[--k];
-	if (tenths) { b[n++] = '.'; b[n++] = (char)('0' + v % 10); }
-	if (sign) { b[n++] = (char)(sign & 0xff); b[n++] = (char)(sign >> 8); } else b[n++] = ' ';
-	b[n++] = unit;
-	b[n] = 0;
-}
-#endif
 
 static void overlay_init(void)
 {
@@ -766,24 +788,23 @@ static void overlay_poll(const uint8_t *cs)
 #endif
 
 #if HOME_WIDGETS
-	{   /* Home: a row of glass chips under the tiles - outside temperature, fuel, battery - once the car has sent
-		 * vehicle data; hidden while the climate strip is up (it slides over this place) */
-		static char shown[3][16];
-		char t[3][16];
-		int want = cs && field(cs, AC_VEHICLE) && HOME_SHOWN() && !g_strip_on, changed = want != hw_on;
+	{   /* Home: a row of glass chips under the tiles - fuel, battery - once the car has sent vehicle data;
+		 * hidden while the climate strip is up (it slides over this place) */
+		static char shown[2][16];
+		char t[2][16];
+		int want = vehicle_data_ok(cs) && HOME_SHOWN() && !g_strip_on, changed = want != hw_on;
 		if (want) {
-			widget_text(t[0], field(cs, AC_OUTSIDE), 1, 0xb0c2, 'C');      /* "21.5°C" (° in UTF-8: c2 b0) */
-			widget_text(t[1], field(cs, AC_FUEL), 0, 0, 'L');              /* "45 L" */
-			widget_text(t[2], field(cs, AC_BATTERY) / 10, 1, 0, 'V');      /* "13.8 V" */
-			for (int k = 0; k < 3; k++)
+			widget_text(t[0], field(cs, AC_FUEL), 0, 0, 'L');              /* "45 L" */
+			widget_text(t[1], field(cs, AC_BATTERY) / 10, 1, 0, 'V');      /* "13.8 V" */
+			for (int k = 0; k < 2; k++)
 				for (int i = 0; i < 16 && !changed; i++) { if (t[k][i] != shown[k][i]) changed = 1; if (!t[k][i]) break; }
 		}
 		if (changed) {
-			int x0 = (OV_W - 3 * HW_W - 2 * HW_GAP) / 2;
-			ov_clear(x0, HW_Y, 3 * HW_W + 2 * HW_GAP, HW_H);
+			int x0 = (OV_W - 2 * HW_W - HW_GAP) / 2;
+			ov_clear(x0, HW_Y, 2 * HW_W + HW_GAP, HW_H);
 			if (want) {
-				const img_t *ico[3] = { &IMG_W_TEMP, &IMG_W_FUEL, &IMG_W_BATTERY };
-				for (int k = 0; k < 3; k++) {
+				const img_t *ico[2] = { &IMG_W_FUEL, &IMG_W_BATTERY };
+				for (int k = 0; k < 2; k++) {
 					int x = x0 + k * (HW_W + HW_GAP);
 					for (int j = 0; j < HW_H; j++)                       /* glass chip with a thin outline */
 						for (int i = 0; i < HW_W; i++) {
@@ -823,7 +844,7 @@ static void overlay_poll(const uint8_t *cs)
 		if (bt_on) box_add(b, BT_TITLE_CX - BT_TITLE_W / 2, BT_TITLE_Y, BT_TITLE_W, FONT_BT_TITLE.h);
 #endif
 #if HOME_WIDGETS
-		if (hw_on) box_add(b, (OV_W - 3 * HW_W - 2 * HW_GAP) / 2, HW_Y, 3 * HW_W + 2 * HW_GAP, HW_H);
+		if (hw_on) box_add(b, (OV_W - 2 * HW_W - HW_GAP) / 2, HW_Y, 2 * HW_W + HW_GAP, HW_H);
 #endif
 		if (b[0] < 0) b[0] = 0;
 		if (b[1] < 0) b[1] = 0;

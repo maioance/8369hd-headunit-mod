@@ -46,9 +46,9 @@ All changes are files of the ROOTFS; nothing runs that the stock firmware would 
 
 Each builder (`home/`, `radio/`, `bt/`, `vehicle/`, `setup/`) reads a stock `.data` file and writes a restyled one: new
 images (same index, same or new size), moved / resized controls, text colours and fonts. Control names, handlers and
-touch behaviour stay the stock ones, so the firmware drives everything as before. A few controls are added (the
-seat-belt symbol in the status bars, `tools/add_belt_control.py`). Home's buttons are all moved to page 1, so the
-screen does not scroll.
+touch behaviour stay the stock ones, so the firmware drives everything as before. A few controls are added (the seat-belt
+symbol and outside-temperature readout in the status bars, `tools/add_belt_control.py`). Home's buttons are all moved
+to page 1, so the screen does not scroll.
 
 ### 2. init.axf: static patches (`climabar/tools/patch_initaxf.py`)
 
@@ -62,6 +62,7 @@ Small byte patches, each checking the stock bytes first (another firmware versio
 | `no_startup_link` | a wireless link the phone offers starts only while the Auto / CarPlay screen is open |
 | `preset_names` | the radio preset texts are produced by hooks in climabar.mod (learned station names) |
 | `belt_binding` | the status bar's seat-belt control works on every screen |
+| `out_temp_binding` | the status bar's outside-temperature control works on every screen (hook in climabar.mod) |
 
 The patch descriptions in the script give the addresses and the reasoning.
 
@@ -79,12 +80,14 @@ display layers, and offers functions that the patched init.axf calls.
   Auto video) and hides it after `show_seconds`. It also: sets the seat-belt flag the firmware's own belt control
   shows; learns station names from the RDS text (a name counts once it has been on air 3 s, stored in
   `E:\climabar_ps.bin`); draws the overlay layer (channel 1, layer 2: the big station name on the radio screen, the
-  door card, the now-playing card, the Home widgets with the trip computer's data); manages Android Auto (below).
+  door card, the now-playing card, optional Home widgets with the trip computer's data); manages Android Auto (below).
 - **Overlay layer:** layers of the same display channel do not blend, so where it draws, the module copies the GUI's
   pixels (channel 1, layer 0) under its drawing and blends itself, and only when the GUI is not mid-redraw. Wherever
   possible the firmware draws instead (handler hooks, like the preset names), which needs no copying.
-- **Preset names:** `climabar_hooks` (the first code of the module, `0xe9000000 + 8 * i`) are called by init.axf as
-  the handlers of the preset texts; they call the stock handler and replace the text with the learned name.
+- **Handler hooks (`climabar_hooks`):** the first code of the module (`0xe9000000 + 8 * i`) is called directly by
+  patched init.axf handler tables: entries `0..5` (`preset_text`) replace radio preset frequencies with learned RDS
+  names; entry `6` (`0xe9000030`, `outside_temp_text`) formats the CAN outside temperature for the status bar (blank
+  until trip computer data arrives).
 - **Android Auto:** the phone offers wireless Android Auto when its Bluetooth connects; with `no_startup_link` the
   firmware takes it only on the Auto screen. When the Auto screen is open and no session starts within 3 s, the module
   renews the Bluetooth connection (`AT#CD`, then `AT#CC` = reconnect the last phone) so the phone offers it again; when

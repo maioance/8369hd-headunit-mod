@@ -15,8 +15,8 @@ from theme import BG                                  # noqa: E402
 
 BUILD_VOLUME_BAR = os.path.join(os.path.dirname(__file__), '../emulator/tools/build_volume_bar.py')
 ICON, ICON_MUTED, ICON_PX, ICON_COLOUR = 'volume_up', 'volume_off', 30, '#d2d6d8'
-BAR = dict(y=0, panel=70, width=1024, color=','.join(map(str, BG)), alpha=255, effect=3)   # top of the screen, full
-#                                                                             width, the screen background, slides down
+BAR = dict(y=0, panel=70, width=1024, color=','.join(map(str, BG)), alpha=28, effect=3)    # top of the screen, full
+#                                                   width, ~90% opacity (5-bit alpha 28/31, matching climabar), slides down
 
 
 def icon(cache, name, out):

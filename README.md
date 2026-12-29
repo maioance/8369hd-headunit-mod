@@ -29,7 +29,8 @@ their picker.
 - Android Auto starts only from the "Auto" button (not by itself when the phone connects, which used to take the
   phone's media away from Bluetooth music), and Bluetooth music comes back after Android Auto;
 - Bluetooth opens on BT Music; a short "now playing" card when the track changes;
-- Home widgets: outside temperature, fuel and battery voltage from the CAN box, under the tiles.
+- status bar: outside temperature from the CAN box after the clock on every screen (the optional bottom Home widgets
+  are disabled by default in `climabar/layout.json`).
 
 ## Repository
 

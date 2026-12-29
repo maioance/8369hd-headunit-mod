@@ -37,7 +37,7 @@ Every rule below comes from a real failure.
 | hook or patch code in memory at run time | write-protected: the unit resets / hangs (rule 2) |
 | patch Android Auto's session start (the removed `aa_stay` patch) | it bypassed the stock start of a wireless session (type 900 flag): projection worked but Android Auto had **no sound** |
 | change `uiType` in Config.ini to switch screen sets | it is read in 39 places; ~20 of them change behaviour and layouts, not only the screen folder |
-| draw features on overlay layers when a firmware handler can draw them | same-channel layers replace, not blend: the module has to copy GUI pixels, which lags the GUI's own redraws (black flashes, leftovers after leaving a screen). Repointing a control's handler (`preset_names`, `belt_binding`) makes the firmware draw it in step |
+| draw features on overlay layers when a firmware handler can draw them | same-channel layers replace, not blend: the module has to copy GUI pixels, which lags the GUI's own redraws (black flashes, leftovers after leaving a screen). Repointing a control's handler (`preset_names`, `belt_binding`, `out_temp_binding`) makes the firmware draw it in step |
 | make the climate strip see-through | the GUI under it keeps redrawing and the blend visibly re-renders; it stays nearly opaque (`layout.json` opacity 230) |
 | `objcopy --gap-fill` when making the module | it filled over `.bss` |
 | `esMEMS_FlushDCacheRegion` after drawing | invalidates the drawing (rule 6) |

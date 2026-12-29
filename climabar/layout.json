@@ -17,12 +17,12 @@
   "center_default": "fan",
   "temp_left": {
     "x": 20,
-    "y": 72,
+    "y": 60,
     "align": "left"
   },
   "temp_right": {
     "x": 1004,
-    "y": 72,
+    "y": 60,
     "align": "right"
   },
   "fan_panel": {
@@ -146,8 +146,8 @@
     "hide_in_projection": true
   },
   "home_widgets": {
-    "_": "Home: a row of chips under the tiles with the trip computer's data from the CAN box (outside temperature, fuel, battery), shown once the car has sent vehicle data and hidden while the climate strip is up",
-    "enabled": true,
+    "_": "Home: a row of chips under the tiles with the trip computer's data from the CAN box (disabled: outside temperature is shown in the status bar)",
+    "enabled": false,
     "y": 530,
     "chip_w": 200,
     "chip_h": 54,
