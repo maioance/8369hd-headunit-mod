@@ -130,9 +130,9 @@
     "color": "#d0d4d6",
     "empty": "Bluetooth Music"
   },
-  "_now_playing": "card when the BT song changes (not on BT Music, not in Android Auto / CarPlay): generated cover + title + artist",
+  "_now_playing": "card when the BT song changes (disabled: replaced by home_media on Home)",
   "now_playing": {
-    "enabled": true,
+    "enabled": false,
     "x": 262,
     "y": 78,
     "w": 500,
@@ -144,6 +144,23 @@
     "title_color": "#dce2e4",
     "artist_color": "#8a9599",
     "hide_in_projection": true
+  },
+  "home_media": {
+    "_": "Home: two-line now-playing glass pill under the tiles (BT Music title/artist or Radio station/frequency), width fits text, hidden while the climate strip is up",
+    "enabled": true,
+    "y": 527,
+    "h": 62,
+    "min_w": 220,
+    "max_w": 480,
+    "radius": 14,
+    "cover": 46,
+    "font": "/usr/share/fonts/google-noto/NotoSans-Regular.ttf",
+    "font_px": 20,
+    "title_color": "#dce2e4",
+    "sub_color": "#8a9599",
+    "glass": "#c8e1e4",
+    "glass_alpha": 26,
+    "line_alpha": 46
   },
   "home_widgets": {
     "_": "Home: a row of chips under the tiles with the trip computer's data from the CAN box (disabled: outside temperature is shown in the status bar)",

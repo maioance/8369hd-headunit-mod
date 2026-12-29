@@ -28,7 +28,8 @@ their picker.
   preset buttons;
 - Android Auto starts only from the "Auto" button (not by itself when the phone connects, which used to take the
   phone's media away from Bluetooth music), and Bluetooth music comes back after Android Auto;
-- Bluetooth opens on BT Music; a short "now playing" card when the track changes;
+- Bluetooth opens on BT Music; a compact two-line "now playing" bar under the Home tiles shows the active Bluetooth
+  track (title / artist) or Radio station (RDS name / frequency), hidden while the climate strip is up;
 - status bar: outside temperature from the CAN box after the clock on every screen (the optional bottom Home widgets
   are disabled by default in `climabar/layout.json`).
 

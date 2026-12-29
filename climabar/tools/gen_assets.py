@@ -139,6 +139,18 @@ def main(assets, layout_path, out):
                   f'#define NP_TITLE_COLOR {col("title_color")}', f'#define NP_ARTIST_COLOR {col("artist_color")}',
                   f'#define NP_HIDE_IN_PROJECTION {int(bool(np.get("hide_in_projection", True)))}']
 
+    hm = lay.get('home_media', {})
+    lines += [f'#define HOME_MEDIA {int(bool(hm.get("enabled")))}']
+    if hm.get('enabled'):
+        hexcol = lambda k: f'0x{int(hm[k].lstrip("#"), 16):06x}u'
+        lines += font_atlas('FONT_HOME_MEDIA', hm['font'], hm['font_px'], EXTRA_CHARS)
+        lines += [f'#define HM_Y {hm["y"]}', f'#define HM_H {hm["h"]}',
+                  f'#define HM_MIN_W {hm["min_w"]}', f'#define HM_MAX_W {hm["max_w"]}',
+                  f'#define HM_RADIUS {hm["radius"]}', f'#define HM_COVER {hm["cover"]}',
+                  f'#define HM_TITLE_COLOR {hexcol("title_color")}', f'#define HM_SUB_COLOR {hexcol("sub_color")}',
+                  f'#define HM_GLASS {hexcol("glass")}', f'#define HM_GLASS_ALPHA {hm["glass_alpha"]}',
+                  f'#define HM_LINE_ALPHA {hm["line_alpha"]}']
+
     hw = lay.get('home_widgets', {})
     lines += [f'#define HOME_WIDGETS {int(bool(hw.get("enabled")))}']
     if hw.get('enabled'):

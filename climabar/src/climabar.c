@@ -17,7 +17,7 @@
 #define FB_PAGES ((FB_BYTES + 1023) / 1024)
 
 /* features that draw on the overlay layer */
-#define OVERLAY  (RADIO_NAME || DOORS || NOW_PLAYING || BT_TITLE || HOME_WIDGETS)
+#define OVERLAY  (RADIO_NAME || DOORS || NOW_PLAYING || BT_TITLE || HOME_WIDGETS || HOME_MEDIA)
 
 /* ---- init.axf (8369HD, APP 20250320) addresses; firmware_ok() refuses any other init.axf ---- */
 /* pointer to the decoded climate state; doors and belts live in the same block */
@@ -634,9 +634,9 @@ static MAYBE_UNUSED void box_add(int *b, int x, int y, int w, int h)
 /* called from the UI loop every 50 ms; cs = the climate block (doors), or 0 */
 static void overlay_poll(const uint8_t *cs)
 {
-	static int on, name_on, door_on, door_shown, bt_on, np_on, hw_on;
+	static int on, name_on, door_on, door_shown, bt_on, np_on, hw_on, hm_on, hm_x, hm_w;
 	int dirty = 0;
-	(void)cs; (void)dirty; (void)door_shown; (void)bt_on; (void)np_on; (void)hw_on;
+	(void)cs; (void)dirty; (void)door_shown; (void)bt_on; (void)np_on; (void)hw_on; (void)hm_on; (void)hm_x; (void)hm_w;
 	if (!g_ofb) return;
 
 #if RADIO_NAME
@@ -828,7 +828,127 @@ static void overlay_poll(const uint8_t *cs)
 	}
 #endif
 
-	int any = name_on || door_on || bt_on || np_on || hw_on;
+#if HOME_MEDIA
+	{   /* Home: frosted-glass now-playing bar under the tiles (BT Music title/artist or active Radio station/freq);
+		 * hidden when nothing has played yet or while the climate strip is up */
+		static int src, prev_bt_play;                      /* 0 = none, 1 = Radio, 2 = BT Music */
+		static char shown_key[128], prev_bt_t[32];
+		const uint8_t *o = *BT_OBJ_PTR;
+		int bt_ok = in_ram((uintptr_t)o) && o[12] == 2;
+		int bt_play = bt_ok && o[13] == 3;
+		int bt_tchg = 0;
+		if (bt_ok) {
+			for (int i = 0; i < 31; i++) {
+				char c = (char)o[BT_ID3_TITLE + i];
+				if (c != prev_bt_t[i]) bt_tchg = 1;
+				prev_bt_t[i] = c;
+				if (!c) break;
+			}
+			if (!prev_bt_t[0]) bt_tchg = 0;
+		} else prev_bt_t[0] = 0;
+		if (app_is("Radio")) src = 1;
+		else if ((app_is("Bt") && BT_PAGE == 201 && bt_ok) || (bt_play && !prev_bt_play) || bt_tchg) src = 2;
+		else if (src == 2 && !bt_ok) src = 0;
+		prev_bt_play = bt_play;
+
+		int want = HOME_SHOWN() && !g_strip_on && src != 0;
+		char title[160], sub[160], key[128];
+		int tn = 0, sn = 0, kn = 0;
+		if (want) {
+			if (src == 2) {
+				for (; tn < 150 && o[BT_ID3_TITLE + tn]; tn++) title[tn] = (char)o[BT_ID3_TITLE + tn];
+				for (; sn < 150 && o[BT_ID3_TITLE + 0x100 + sn]; sn++) sub[sn] = (char)o[BT_ID3_TITLE + 0x100 + sn];
+				if (!tn) {
+					const char *fb = "Bluetooth Music";
+					while (fb[tn]) { title[tn] = fb[tn]; tn++; }
+				}
+			} else {
+				uint32_t band = RADIO[0], f = RADIO_FREQ;
+				char ps[8];
+				for (int i = 0; i < 8; i++) ps[i] = RADIO_PS[i];
+				int b = 0, e = band <= 2 ? trimmed(ps) : 0;
+				while (b < e && ps[b] == ' ') b++;
+				for (int i = b; i < e; i++) title[tn++] = ps[i];
+#if PRESET_NAMES
+				if (!tn && band <= 2) {
+					int idx = tab_index(f);
+					if (idx >= 0) {
+						const char *nm = g_tab.e[idx].name;
+						int nl = trimmed(nm);
+						for (int i = 0; i < nl; i++) title[tn++] = nm[i];
+					}
+				}
+#endif
+				char fbuf[20];
+				int fl = freq_text(fbuf, band, f);
+				const char *unit = band <= 2 ? " MHz" : " kHz";
+				for (int i = 0; unit[i]; i++) fbuf[fl++] = unit[i];
+				if (tn) {
+					for (int i = 0; i < fl; i++) sub[sn++] = fbuf[i];
+				} else {
+					const char *pfx = band <= 2 ? "FM " : "AM ";
+					for (int i = 0; pfx[i]; i++) title[tn++] = pfx[i];
+					for (int i = 0; i < fl; i++) title[tn++] = fbuf[i];
+				}
+			}
+			key[kn++] = (char)('0' + src);
+			for (int i = 0; i < tn && kn < 72; i++) key[kn++] = title[i];
+			key[kn++] = 1;
+			for (int i = 0; i < sn && kn < 126; i++) key[kn++] = sub[i];
+			key[kn] = 0;
+		} else {
+			key[0] = 0;
+		}
+		int changed = want != hm_on;
+		if (want && !changed)
+			for (int i = 0; i <= kn; i++) if (key[i] != shown_key[i]) { changed = 1; break; }
+		if (changed) {
+			ov_clear((OV_W - HM_MAX_W) / 2, HM_Y, HM_MAX_W, HM_H);
+			if (want) {
+				const img_t *ico = src == 2 ? &IMG_NP_BT : &IMG_NP_RADIO;
+				int pad_l = 8 + HM_COVER + 14, pad_r = 20;
+				int max_tw = HM_MAX_W - pad_l - pad_r;
+				int tlen = fit_text(&FONT_HOME_MEDIA, title, tn, max_tw);
+				int slen = sn ? fit_text(&FONT_HOME_MEDIA, sub, sn, max_tw) : 0;
+				int tw = text_width(&FONT_HOME_MEDIA, title, tlen);
+				int sw = slen ? text_width(&FONT_HOME_MEDIA, sub, slen) : 0;
+				int bw = tw > sw ? tw : sw;
+				int pw = pad_l + bw + pad_r;
+				if (pw < HM_MIN_W) pw = HM_MIN_W;
+				if (pw > HM_MAX_W) pw = HM_MAX_W;
+				int px0 = (OV_W - pw) / 2;
+				for (int j = 0; j < HM_H; j++)             /* glass pill with thin outline */
+					for (int i = 0; i < pw; i++) {
+						uint32_t outer = round_cov(i, j, pw, HM_H, HM_RADIUS);
+						uint32_t inner = i && j && i < pw - 1 && j < HM_H - 1 ?
+						                 round_cov(i - 1, j - 1, pw - 2, HM_H - 2, HM_RADIUS - 1) : 0;
+						uint32_t a = ((outer - inner) * HM_LINE_ALPHA + inner * HM_GLASS_ALPHA) / 255;
+						g_ofb[(HM_Y + j) * OV_W + px0 + i] = a << 24 | HM_GLASS;
+					}
+				int cx0 = px0 + 8, cy0 = HM_Y + (HM_H - HM_COVER) / 2;
+				for (int j = 0; j < HM_COVER; j++)
+					for (int i = 0; i < HM_COVER; i++)
+						px_over(&g_ofb[(cy0 + j) * OV_W + cx0 + i],
+						        (round_cov(i, j, HM_COVER, HM_COVER, 10) * 180 / 255) << 24 | 0x381618u);
+				ov_blit(ico, cx0 + (HM_COVER - ico->w) / 2, cy0 + (HM_COVER - ico->h) / 2);
+				int tx = px0 + pad_l;
+				int ty = slen ? HM_Y + 4 : HM_Y + (HM_H - FONT_HOME_MEDIA.h) / 2;
+				draw_text(g_ofb + ty * OV_W, OV_W, &FONT_HOME_MEDIA, title, tlen, tx + tw / 2, HM_TITLE_COLOR);
+				if (slen) {
+					draw_text(g_ofb + (HM_Y + HM_H - FONT_HOME_MEDIA.h - 4) * OV_W, OV_W, &FONT_HOME_MEDIA,
+					          sub, slen, tx + sw / 2, HM_SUB_COLOR);
+				}
+				hm_x = px0; hm_w = pw;
+				for (int i = 0; i <= kn; i++) shown_key[i] = key[i];
+			} else {
+				shown_key[0] = 0;
+			}
+			hm_on = want; dirty = 1;
+		}
+	}
+#endif
+
+	int any = name_on || door_on || bt_on || np_on || hw_on || hm_on;
 	if (any) {
 		int b[4] = { OV_W, OV_H, 0, 0 };
 #if RADIO_NAME
@@ -845,6 +965,9 @@ static void overlay_poll(const uint8_t *cs)
 #endif
 #if HOME_WIDGETS
 		if (hw_on) box_add(b, (OV_W - 2 * HW_W - HW_GAP) / 2, HW_Y, 2 * HW_W + HW_GAP, HW_H);
+#endif
+#if HOME_MEDIA
+		if (hm_on) box_add(b, hm_x, HM_Y, hm_w, HM_H);
 #endif
 		if (b[0] < 0) b[0] = 0;
 		if (b[1] < 0) b[1] = 0;

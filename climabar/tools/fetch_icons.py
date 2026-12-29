@@ -123,7 +123,7 @@ def fan_panel(cache, assets):
             bar.save(os.path.join(assets, f'fan_bar{n}_{state}.png'))
 
 
-NOTE_PX = 36                               # music note on the "now playing" cover
+NOTE_PX = 28                               # symbol size on the home now-playing cover
 # Home widgets (vehicle data from the CAN box): one symbol per chip, white-grey
 WIDGET_ICONS = [('w_fuel', 'local_gas_station'), ('w_battery', 'charger')]
 WIDGET_ICON_PX = 30
@@ -161,8 +161,10 @@ def main(assets, cache):
             composite(svg(cache, symbol), label, colour, size, os.path.join(assets, f'{name}_{state}.png'))
     fan_panel(cache, assets)
     digits(assets)
-    # now playing card: note on the generated cover
+    # now playing cover symbols: music note (legacy popup), Bluetooth and radio (home_media)
     render(svg(cache, 'music_note'), '#ffffff', (NOTE_PX, NOTE_PX), os.path.join(assets, 'np_note.png'))
+    render(svg(cache, 'bluetooth'), '#dce2e4', (NOTE_PX, NOTE_PX), os.path.join(assets, 'np_bt.png'))
+    render(svg(cache, 'radio'), '#dce2e4', (NOTE_PX, NOTE_PX), os.path.join(assets, 'np_radio.png'))
     for name, symbol in WIDGET_ICONS:
         render(svg(cache, symbol), '#dce2e4', (WIDGET_ICON_PX, WIDGET_ICON_PX), os.path.join(assets, name + '.png'))
     for name, (symbol, colour) in AIRFLOW.items():

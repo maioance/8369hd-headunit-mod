@@ -48,6 +48,9 @@ The stock firmware's accent was teal; stock art that keeps it is turned white-gr
 - **Lists** (Setup, Language, Radio PTY): see-through rows with a hairline; selected / pressed: glass + red bar.
 - **Sliders:** grey track, red fill. **Switches:** grey / red track, white knob.
 - **Icons:** Material Symbols Rounded (`climabar/icons_src/`), white-grey.
+- **Home now-playing bar** (`climabar/layout.json` `home_media`): compact two-line frosted-glass pill under the Home
+  tiles (width adapts to the text), showing the themed Bluetooth / Radio symbol plus title and artist (BT Music) or
+  RDS station name and frequency (Radio); hidden while the climate strip is up.
 - **Home widgets** (`climabar/layout.json` `home_widgets`, disabled by default): optional glass chips under the tiles
   (fuel, battery); only on Home, only once the car has sent data, hidden while the climate strip is up.
 - **Apps:** all eight on one page (4 x 2), glass cards without the ring, so the screen does not read as Home.
