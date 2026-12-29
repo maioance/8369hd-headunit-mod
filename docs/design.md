@@ -42,15 +42,19 @@ The stock firmware's accent was teal; stock art that keeps it is turned white-gr
   gradients); dark at the top (status bar) and bottom, light only as low glows. Four are installed (the picker shows
   four): carbon & crimson, honeycomb vignette, pure night, ambient horizon. Baseline JPEG, 4:4:4.
 - **Home** (`home/build_home.py`, `HOME_STYLE=grid`): six glass tiles on one page (2 x 3), each a thin ring with the
-  symbol and a short red arc on top, label below.
+  symbol and a short red arc on top, label below. When Radio or BT Music is active, that tile switches natively over
+  its real frosted-glass card to a smaller ring with two live lines below (RDS station + frequency, or song title +
+  artist).
+- **Radio** (`radio/build_radio.py`): band badge (`FM-1`) removed; left/right `<` `>` tune arrows and the big 61 px
+  Noto Sans station title / frequency (drawn natively via `RadioRds.data`'s ASCII image-font) are centred horizontally
+  and vertically between the status row and the divider, with PTY centred beneath.
+- **Volume settings** (`setup/build_setup.py`, `BmwSoundSetting.data`): centred glass card dedicated to **Max Start
+  Volume** (`5..30`, default `15`), using the firmware's native `ViewShowStrStartUpMaxVolume` and `-` / `+` controls.
 - **Status bar:** the red line with a soft glow, brightest in the middle; outside temperature from the CAN box after
   the clock in the same font and style.
 - **Lists** (Setup, Language, Radio PTY): see-through rows with a hairline; selected / pressed: glass + red bar.
 - **Sliders:** grey track, red fill. **Switches:** grey / red track, white knob.
 - **Icons:** Material Symbols Rounded (`climabar/icons_src/`), white-grey.
-- **Home now-playing bar** (`climabar/layout.json` `home_media`): compact two-line frosted-glass pill under the Home
-  tiles (width adapts to the text), showing the themed Bluetooth / Radio symbol plus title and artist (BT Music) or
-  RDS station name and frequency (Radio); hidden while the climate strip is up.
 - **Home widgets** (`climabar/layout.json` `home_widgets`, disabled by default): optional glass chips under the tiles
   (fuel, battery); only on Home, only once the car has sent data, hidden while the climate strip is up.
 - **Apps:** all eight on one page (4 x 2), glass cards without the ring, so the screen does not read as Home.

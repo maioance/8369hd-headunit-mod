@@ -90,9 +90,9 @@
     }
   },
   "_slide_ms": "slide in from the bottom / out when hiding, in milliseconds (0 = appear instantly)",
-  "_radio_name": "radio screen, where the stock big frequency is (radio/build_radio.py hides it): the live RDS PS, or the frequency while there is none; font / size / place of the stock digits (Noto Sans 61 px, digit tops at screen y 253)",
+  "_radio_name": "legacy overlay radio station title (disabled: drawn natively by ViewShowStrMainFreqNum via RadioRds.data's ASCII image-font + patch_initaxf.py radio_name, zero lag when leaving Radio)",
   "radio_name": {
-    "enabled": true,
+    "enabled": false,
     "x": 112,
     "y": 231,
     "w": 800,
@@ -146,8 +146,8 @@
     "hide_in_projection": true
   },
   "home_media": {
-    "_": "Home: two-line now-playing glass pill under the tiles (BT Music title/artist or Radio station/frequency), width fits text, hidden while the climate strip is up",
-    "enabled": true,
+    "_": "legacy bottom now-playing bar (disabled: Radio and BT tiles show live info natively in Main.data)",
+    "enabled": false,
     "y": 527,
     "h": 62,
     "min_w": 220,

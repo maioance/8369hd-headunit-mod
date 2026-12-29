@@ -34,7 +34,7 @@ def add_child(w: Window, base: int, rec: bytes, typ: int) -> Window:
     raw = w.raw
     hdr, n = U(raw, 4), U(raw, 0xf4)
     kids = w.children(base)
-    assert all(t != 1 or U(raw, o) == 0x108 for t, o in kids), 'nested buttons not supported'
+    assert all(t != 1 or U(raw, o + 0x104) == 0 for t, o in kids), 'nested buttons not supported'
     head = bytearray(raw[:hdr + 8])
     recs = [(t, bytes(raw[o:o + U(raw, o)])) for t, o in kids] + [(typ, rec)]
     pos = len(head) + 8 * len(recs)
@@ -42,6 +42,10 @@ def add_child(w: Window, base: int, rec: bytes, typ: int) -> Window:
     pairs, body = bytearray(), bytearray()
     for t, r in recs:
         pairs += struct.pack('<II', t, base + pos)
+        if t == 1 and len(r) >= 0x110 and U(r, 0x10c):
+            rb = bytearray(r)
+            struct.pack_into('<I', rb, 0x10c, base + pos + 0x110)
+            r = bytes(rb)
         body += r
         pos += len(r)
     out = head + pairs + body

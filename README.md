@@ -24,12 +24,16 @@ their picker.
 - climate strip: changing the climate (CAN) slides a compact strip in at the bottom for a few seconds, over any screen
   including Android Auto, instead of the stock full-screen climate page;
 - open doors / boot: a car card instead of the full-screen trip computer; the seat-belt warning as a status bar symbol;
-- radio: the live RDS station name in large type where the frequency was; station names learned from RDS shown on the
-  preset buttons;
+- radio: the live RDS station name (or frequency) drawn natively in large 61 px Noto Sans via `RadioRds.data`'s
+  extended ASCII image-font (no overlay lag when leaving Radio), centred with the `<` / `>` arrows (band label `FM-1`
+  removed); station names learned from RDS shown on the preset buttons;
 - Android Auto starts only from the "Auto" button (not by itself when the phone connects, which used to take the
   phone's media away from Bluetooth music), and Bluetooth music comes back after Android Auto;
-- Bluetooth opens on BT Music; a compact two-line "now playing" bar under the Home tiles shows the active Bluetooth
-  track (title / artist) or Radio station (RDS name / frequency), hidden while the climate strip is up;
+- Bluetooth opens on BT Music; Home's Radio and BT tiles switch natively on the real frosted-glass cards between their
+  idle state (large ring + label) and active state (compact ring + live RDS station / frequency or BT song title /
+  artist);
+- volume settings (`Setup > Volume settings`): repurposed into a centred **Max Start Volume** control (`5..30`,
+  default `15`), automatically saved to `E:\Config.ini` with CRC update so the head unit clamps volume on boot;
 - status bar: outside temperature from the CAN box after the clock on every screen (the optional bottom Home widgets
   are disabled by default in `climabar/layout.json`).
 

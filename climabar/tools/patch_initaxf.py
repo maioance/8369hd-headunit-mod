@@ -33,6 +33,13 @@ Each patch checks the original bytes first, so it refuses to touch another firmw
               In each app's string handler table, one unused date/time entry is pointed at "ViewShowStrOutTemperature"
               + the hook at 0xe9000030 in climabar.mod (outside_temp_text: blank until CAN vehicle data arrives,
               then e.g. "21.5°C").
+  home_tile_media: Home's Radio and BT tiles switch natively between idle (big ring + "Radio" / "BT") and active
+              (small ring + live RDS station / frequency or BT song title / artist) on the real frosted-glass cards:
+              two unused image entries and six unused string entries in Main's handler tables point to climabar_hooks
+              entries 7..14 (0xe9000038..0xe9000070).
+  radio_name: the Radio screen's big main title (ViewShowStrMainFreqNum in Radio's string table, 0xe9277be8) points
+              to climabar_hooks entry 15 (0xe9000078 -> radio_name_text), rendering live RDS PS (or frequency) using
+              RadioRds.data's native ASCII image-font directly on layer 0 with zero overlay lag on screen switch.
   climate_no_popup: a climate change no longer opens the full-screen AirCondition app (climabar.mod shows its strip);
               the full climate page still opens from its button and refreshes. The climate decoder (0xe91e2566) opens
               the app unless the climate UI block's +4 is set (then it only marks a refresh): the check is gone.
@@ -84,6 +91,19 @@ PATCHES = {
         (0xe9288cf0, 'e83a27e900000000be5e18e900000000'),   # SystemBar: ViewShowStrYMD2
         (0xe9289e18, 'e83a27e900000000947f18e900000000'),   # Video:     ViewShowStrYMD2
     )],
+    'home_tile_media': [
+        # Main image table: replace only handler pointers of two unused entries (names stay as-is)
+        (0xe9270a58 + 8, bytes.fromhex('105116e900000000'), (0xe9000038).to_bytes(8, 'little')),  # ViewShowImageBtConnect2 -> Radio ring
+        (0xe9270a68 + 8, bytes.fromhex('985016e900000000'), (0xe9000040).to_bytes(8, 'little')),  # ViewShowImageDayNight   -> BT ring
+        # Main string table: replace only handler pointers of six unused date/time entries
+        (0xe9271478 + 8, bytes.fromhex('f26816e900000000'), (0xe9000048).to_bytes(8, 'little')),  # ViewShowStrHour   -> Radio idle
+        (0xe9271488 + 8, bytes.fromhex('b46816e900000000'), (0xe9000050).to_bytes(8, 'little')),  # ViewShowStrMinute -> Radio title
+        (0xe9271498 + 8, bytes.fromhex('226816e900000000'), (0xe9000058).to_bytes(8, 'little')),  # ViewShowStrWeek   -> Radio sub
+        (0xe92714f8 + 8, bytes.fromhex('365716e900000000'), (0xe9000060).to_bytes(8, 'little')),  # ViewShowStrYMD4   -> BT idle
+        (0xe9271508 + 8, bytes.fromhex('7e5e16e900000000'), (0xe9000068).to_bytes(8, 'little')),  # ViewShowStrMD     -> BT title
+        (0xe9271518 + 8, bytes.fromhex('c26416e900000000'), (0xe9000070).to_bytes(8, 'little')),  # ViewShowStrMD2    -> BT sub
+    ],
+    'radio_name': (0xe9277be8 + 8, bytes.fromhex('026e17e900000000'), (0xe9000078).to_bytes(8, 'little')),  # Radio: ViewShowStrMainFreqNum -> radio_name_text
 }
 
 

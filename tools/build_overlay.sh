@@ -50,6 +50,7 @@ python3 "$ROOT/link/build_link.py" "$FW/apps/Data" "$A/Data" "$ICONS" >/dev/null
 
 step "Setup"
 python3 "$ROOT/setup/build_setup.py" "$FW/apps/Data" "$A/Data" >/dev/null
+sed 's/^startUpMaxVolume=.*/startUpMaxVolume=15/' "$FW/apps/Config.ini" > "$A/Config.ini"
 
 step "Volume popup"
 python3 "$ROOT/vehicle/build_volume_popup.py" "$FW/apps" "$A" "$ICONS" >/dev/null

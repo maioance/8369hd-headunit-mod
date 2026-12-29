@@ -21,10 +21,10 @@ from PIL import Image, ImageDraw, ImageFont
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../emulator/tools'))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../climabar/tools'))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../tools'))
-from uidata import UiData, Window                     # noqa: E402
+from uidata import UiData, Window, U, rec_name, set_name   # noqa: E402
 from build_volume_bar import image_blob               # noqa: E402
 from fetch_icons import svg, render                   # noqa: E402
-from add_belt_control import add_belt, add_out_temp   # noqa: E402
+from add_belt_control import add_belt, add_out_temp, add_child   # noqa: E402
 import wallpapers                                     # noqa: E402  (home/wallpapers.py)
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../bt'))
 from build_bt import symbols, header, SYSTEM_BAR, BAR_PX   # noqa: E402
@@ -784,6 +784,68 @@ def main(src, out, wall_dir=None):
     print(f'{out}: restyled ({HOME_STYLE})')
 
 
+def tile_ring_only(size, symbol, sym_px, cy, active=False):
+    """transparent ring + symbol layer for native dynamic Home tiles (composited by firmware over real glass)"""
+    w, h = size
+    im = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    pedestal(im, w // 2, cy, round(sym_px * (1.02 if active else 0.95)), False, fill_a=0)
+    sym = material(symbol, SYMBOL_COLOUR, sym_px)
+    im.alpha_composite(sym, ((w - sym.width) // 2, cy - sym.height // 2))
+    return im
+
+
+def add_dynamic_media_tiles(u, lay):
+    """Native dynamic Radio (idx 1) and BT (idx 3) tiles on Home: two-state ring image control (big idle <->
+    small active) + native text controls (idle 32px label, active title + subtitle), all drawn by init.axf over
+    the real frosted-glass button (zero overlay workaround). Handler hooks: patch_initaxf.py home_tile_media."""
+    w1, b1 = u.windows[1]
+    mute_rec = time_rec = None
+    for t, o in w1.children(b1):
+        nm = rec_name(w1.raw, o)
+        if t == 4 and nm == 'ViewShowImageMute':
+            mute_rec = bytes(w1.raw[o:o + U(w1.raw, o)])
+        elif t == 0 and nm == 'ViewShowStrTimeStatic':
+            time_rec = bytes(w1.raw[o:o + U(w1.raw, o)])
+    assert mute_rec is not None and time_rec is not None
+
+    def make_str(name, rect, fpx, col, init_txt=''):
+        r = bytearray(time_rec)
+        set_name(r, 0, name)
+        enc = init_txt.encode('utf-16le')
+        r[0xd4:0x19c] = enc + b'\0' * (0x19c - 0xd4 - len(enc))
+        struct.pack_into('<iiII', r, STR_RECT, *rect)
+        struct.pack_into('<I', r, STR_FONT, fpx)
+        struct.pack_into('<III', r, STR_COL, col, col, col)
+        struct.pack_into('<I', r, STR_ALIGN, ALIGN_CENTRE)
+        return bytes(r)
+
+    def make_ring_ctrl(name, rect, img_big, img_small):
+        r = bytearray(mute_rec)
+        set_name(r, 0, name)
+        struct.pack_into('<iiII', r, 0xd4, *rect)
+        struct.pack_into('<I', r, 0xe4, ord('c'))                   # initial state: idle big ring
+        struct.pack_into('<IIII', r, 0x100, ord('c'), img_big, ord('n'), img_small)
+        return bytes(r)
+
+    tiles = [
+        (1, 'radio',     'ViewShowImageBtConnect2', 'ViewShowStrHour', 'ViewShowStrMinute', 'ViewShowStrWeek', 'Radio'),
+        (3, 'bluetooth', 'ViewShowImageDayNight',   'ViewShowStrYMD4', 'ViewShowStrMD',     'ViewShowStrMD2',  'BT'),
+    ]
+    w0, b0 = u.windows[0]
+    for idx, sym, img_nm, idle_nm, title_nm, sub_nm, idle_txt in tiles:
+        x, y, bw, bh = lay[idx]['rect']
+        rh = 134
+        img_big = len(u.images)
+        u.images.append(image_blob_argb(tile_ring_only((bw, rh), sym, 56, 76, active=False)))
+        img_small = len(u.images)
+        u.images.append(image_blob_argb(tile_ring_only((bw, rh), sym, 34, 58, active=True)))
+        w0 = add_child(w0, b0, make_ring_ctrl(img_nm, (x, y, bw, rh), img_big, img_small), 4)
+        w0 = add_child(w0, b0, make_str(idle_nm,  (x,      y + bh - 64, bw,      44), 32, bgr(TEXT), idle_txt), 0)
+        w0 = add_child(w0, b0, make_str(title_nm, (x + 14, y + 114,     bw - 28, 36),  0, bgr(TEXT), ''), 0)
+        w0 = add_child(w0, b0, make_str(sub_nm,   (x + 14, y + 150,     bw - 28, 32),  0, bgr(DIM),  ''), 0)
+    u.windows[0] = (w0, b0)
+
+
 def main_layout(u, out, font_px=32):
     """HOME_STYLE in LAYOUTS: the six buttons on one page, each drawn at its own size"""
     lay = LAYOUTS[HOME_STYLE]()
@@ -796,18 +858,27 @@ def main_layout(u, out, font_px=32):
         if t == 4 and x >= 1023:
             struct.pack_into('<i', raw, rel + 0xd4, x - 1024 if x >= 1024 else 0)
     buttons = [rel for t, rel in w.children(base) if t == 1]
+    dyn = {1, 3} if HOME_STYLE == 'grid' else set()
     for i, rel in enumerate(buttons):
         L = lay[i]
         x, y, bw, bh = L['rect']
         for k in BUTTON_IMAGES[i]:
-            u.images[k] = image_blob_argb(L['draw']((bw, bh), CARD_INFO[k], k in PRESSED_IMAGES))
+            im = glass_box((bw, bh), (0, 0, bw, bh), k in PRESSED_IMAGES, radius=20) if i in dyn \
+                else L['draw']((bw, bh), CARD_INFO[k], k in PRESSED_IMAGES)
+            u.images[k] = image_blob_argb(im)
         struct.pack_into('<iiII', raw, rel + 0xd4, x, y, bw, bh)
-        struct.pack_into('<iiII', raw, rel + BTN_TEXT + STR_RECT, *L['label'])
-        struct.pack_into('<I', raw, rel + BTN_TEXT + STR_FONT, font_px)
-        struct.pack_into('<I', raw, rel + BTN_TEXT + STR_ALIGN, L['align'])
-        struct.pack_into('<II', raw, rel + BTN_TEXT + STR_COL, bgr(TEXT), bgr(TEXT))
-        struct.pack_into('<I', raw, rel + BTN_TEXT + STR_COL + 8, bgr(TEXT))
+        if i in dyn:
+            struct.pack_into('<iiII', raw, rel + BTN_TEXT + STR_RECT, 0, 0, 0, 0)
+            raw[rel + BTN_TEXT + 0xd4:rel + BTN_TEXT + 0x19c] = b'\0' * (0x19c - 0xd4)
+        else:
+            struct.pack_into('<iiII', raw, rel + BTN_TEXT + STR_RECT, *L['label'])
+            struct.pack_into('<I', raw, rel + BTN_TEXT + STR_FONT, font_px)
+            struct.pack_into('<I', raw, rel + BTN_TEXT + STR_ALIGN, L['align'])
+            struct.pack_into('<II', raw, rel + BTN_TEXT + STR_COL, bgr(TEXT), bgr(TEXT))
+            struct.pack_into('<I', raw, rel + BTN_TEXT + STR_COL + 8, bgr(TEXT))
     u.windows[0] = (Window(bytes(raw), base), base)
+    if dyn:
+        add_dynamic_media_tiles(u, lay)
     symbols(u, {k: SYSTEM_BAR[v] for k, v in HOME_BAR.items()}, px=BAR_PX)
     header(u, 17)
     add_out_temp(u, label='Main')

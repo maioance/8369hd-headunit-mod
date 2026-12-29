@@ -46,9 +46,11 @@ All changes are files of the ROOTFS; nothing runs that the stock firmware would 
 
 Each builder (`home/`, `radio/`, `bt/`, `vehicle/`, `setup/`) reads a stock `.data` file and writes a restyled one: new
 images (same index, same or new size), moved / resized controls, text colours and fonts. Control names, handlers and
-touch behaviour stay the stock ones, so the firmware drives everything as before. A few controls are added (the seat-belt
-symbol and outside-temperature readout in the status bars, `tools/add_belt_control.py`). Home's buttons are all moved
-to page 1, so the screen does not scroll.
+touch behaviour stay the stock ones, so the firmware drives everything as before. A few controls are added: the
+seat-belt symbol and outside-temperature readout in the status bars (`tools/add_belt_control.py`), native dynamic ring
+and text controls for Home's Radio and BT tiles (`home/build_home.py`), and the extended ASCII image-font table in
+`RadioRds.data` (`radio/build_radio.py`). Home's buttons are all moved to page 1, so the screen does not scroll, and
+`Setup > Volume settings` (`BmwSoundSetting.data`) is repurposed into a centred Max Start Volume control.
 
 ### 2. init.axf: static patches (`climabar/tools/patch_initaxf.py`)
 
@@ -63,6 +65,8 @@ Small byte patches, each checking the stock bytes first (another firmware versio
 | `preset_names` | the radio preset texts are produced by hooks in climabar.mod (learned station names) |
 | `belt_binding` | the status bar's seat-belt control works on every screen |
 | `out_temp_binding` | the status bar's outside-temperature control works on every screen (hook in climabar.mod) |
+| `home_tile_media` | Home's Radio and BT tiles switch natively between idle (big ring + label) and active (small ring + live media text) |
+| `radio_name` | Radio's main title (`ViewShowStrMainFreqNum`) renders live RDS PS or frequency natively via `RadioRds.data`'s ASCII image-font |
 
 The patch descriptions in the script give the addresses and the reasoning.
 
@@ -79,16 +83,20 @@ display layers, and offers functions that the patched init.axf calls.
   one; on a change it draws the strip and slides it in (display channel 1, layer 1, above the GUI and above Android
   Auto video) and hides it after `show_seconds`. It also: sets the seat-belt flag the firmware's own belt control
   shows; learns station names from the RDS text (a name counts once it has been on air 3 s, stored in
-  `E:\climabar_ps.bin`); draws the overlay layer (channel 1, layer 2: the big station name on the radio screen, the
-  door card, the Home now-playing bar for BT Music / Radio, and optional Home widgets with the trip computer's data);
+  `E:\climabar_ps.bin`); tracks the active media source (Radio vs BT Music) for Home's native dynamic tiles; persists
+  changes to `startUpMaxVolume` (`Setup > Volume settings`, 1 s debounce -> `E:\Config.ini` + checksum + cache flush);
+  draws the overlay layer (channel 1, layer 2: the door card, and optional disabled-by-default Home widgets); and
   manages Android Auto (below).
 - **Overlay layer:** layers of the same display channel do not blend, so where it draws, the module copies the GUI's
   pixels (channel 1, layer 0) under its drawing and blends itself, and only when the GUI is not mid-redraw. Wherever
-  possible the firmware draws instead (handler hooks, like the preset names), which needs no copying.
+  possible the firmware draws instead (handler hooks: preset names, outside temperature, Home dynamic tiles, and the
+  Radio screen's big station title), which needs no copying and has zero transition lag.
 - **Handler hooks (`climabar_hooks`):** the first code of the module (`0xe9000000 + 8 * i`) is called directly by
   patched init.axf handler tables: entries `0..5` (`preset_text`) replace radio preset frequencies with learned RDS
   names; entry `6` (`0xe9000030`, `outside_temp_text`) formats the CAN outside temperature for the status bar (blank
-  until trip computer data arrives).
+  until trip computer data arrives); entries `7..8` (`0xe9000038`/`0x40`, `home_tile_icon`) and `9..14`
+  (`0xe9000048..0x70`, `home_tile_text`) drive Home's native dynamic Radio and BT tiles; entry `15` (`0xe9000078`,
+  `radio_name_text`) feeds the Radio screen's native 61 px station title (`ViewShowStrMainFreqNum`).
 - **Android Auto:** the phone offers wireless Android Auto when its Bluetooth connects; with `no_startup_link` the
   firmware takes it only on the Auto screen. When the Auto screen is open and no session starts within 3 s, the module
   renews the Bluetooth connection (`AT#CD`, then `AT#CC` = reconnect the last phone) so the phone offers it again; when

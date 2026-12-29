@@ -22,8 +22,9 @@ from PIL import Image, ImageDraw
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../emulator/tools'))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../climabar/tools'))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../tools'))
-from uidata import UiData, Window                     # noqa: E402
-from build_volume_bar import image_blob               # noqa: E402
+from uidata import UiData, Window, U, rec_name, set_name   # noqa: E402
+from add_belt_control import add_child                     # noqa: E402
+from build_volume_bar import image_blob                    # noqa: E402
 from extract_images import decode                     # noqa: E402
 from theme import TEXT, DIM, CARD, CARD_LINE, LINE_RED   # noqa: E402
 from theme import GLASS, GLASS_CARD_ALPHA, GLASS_LINE_ALPHA, GLASS_PRESSED_ALPHA, GLASS_PRESSED_LINE   # noqa: E402
@@ -252,10 +253,56 @@ SIMPLE = {
                     2: lambda im: button(im.size, False), 3: lambda im: button(im.size, True)},
     'SetupUpdateOta': {0: lambda im: glass(im.size, radius=16), 1: lambda im: pill(im.size, False)},
     'SetupUpdateApp': {0: lambda im: track(im.size, False), 1: lambda im: track(im.size, True)},
-    # Setup > Volume settings
+    # Setup > Volume settings (repurposed for native Max Start Volume)
     'BmwSoundSetting': {0: lambda im: glass(im.size, radius=16), 1: lambda im: pill(im.size, False),
                         2: lambda im: pill(im.size, True), 3: lambda im: button(im.size, False, glyph_mask(im), 16)},
 }
+
+
+def add_start_max_volume(u):
+    """Repurpose BmwSoundSetting.data into a centred Max Start Volume page using init.axf's built-in Setup
+    string ViewShowStrStartUpMaxVolume and command IDs 1609 (-) / 1608 (+), which clamp volume on boot and
+    persist natively without any init.axf patch or module code."""
+    w, base = u.windows[0]
+    raw = bytearray(w.raw)
+    str_tpl = None
+    for t, rel in w.children(base):
+        if t == 4:
+            bw = U(raw, rel + 0xdc)
+            if bw > 500:                                       # outer glass card (814 x 435), centred on 1024
+                struct.pack_into('<ii', raw, rel + 0xd4, 105, 8)
+            else:                                              # speaker + value card (273 x 106), centred
+                struct.pack_into('<ii', raw, rel + 0xd4, 375, 160)
+        elif t == 1:
+            is_dec = U(raw, rel + 0xf8) == 16390               # reuse Vol- -> '-' (1609), Vol+ -> '+' (1608)
+            bx, cmd, label = (275, 1609, '-') if is_dec else (583, 1608, '+')
+            struct.pack_into('<ii', raw, rel + 0xd4, bx, 312)
+            struct.pack_into('<I', raw, rel + 0xf8, cmd)
+            enc = label.encode('utf-16le')
+            raw[rel + BTN_TEXT + 0xd4:rel + BTN_TEXT + 0x19c] = enc + b'\0' * (0x19c - 0xd4 - len(enc))
+            struct.pack_into('<iiII', raw, rel + BTN_TEXT + 0x19c, 0, 5, 166, 32)
+            struct.pack_into('<I', raw, rel + BTN_TEXT + 0x1ac, 0)
+            struct.pack_into('<I', raw, rel + BTN_TEXT + 0x1c8, 37)
+        elif t == 0 and rec_name(raw, rel) == 'ViewShowStrVolume':
+            str_tpl = bytes(raw[rel:rel + U(raw, rel)])
+            set_name(raw, rel, 'ViewShowStrStartUpMaxVolume')
+            enc = '15'.encode('utf-16le')
+            raw[rel + 0xd4:rel + 0x19c] = enc + b'\0' * (0x19c - 0xd4 - len(enc))
+            struct.pack_into('<iiII', raw, rel + 0x19c, 515, 192, 100, 40)
+            struct.pack_into('<I', raw, rel + 0x1ac, 40)
+            struct.pack_into('<IIII', raw, rel + STR_COL, bgr(TEXT), bgr(TEXT), bgr(TEXT), bgr(DIM))
+    assert str_tpl is not None
+    w = Window(bytes(raw), base)
+
+    lbl = bytearray(str_tpl)
+    set_name(lbl, 0, '')
+    enc = 'Max Start Volume'.encode('utf-16le')
+    lbl[0xd4:0x19c] = enc + b'\0' * (0x19c - 0xd4 - len(enc))
+    struct.pack_into('<iiII', lbl, 0x19c, 262, 94, 500, 34)
+    struct.pack_into('<I', lbl, 0x1ac, 0)
+    struct.pack_into('<IIII', lbl, STR_COL, bgr(DIM), bgr(DIM), bgr(DIM), bgr(DIM))
+    struct.pack_into('<I', lbl, 0x1c8, 37)                     # ALIGN_CENTRE
+    u.windows[0] = (add_child(w, base, bytes(lbl), 0), base)
 
 
 def dialog_with_buttons(im):
@@ -320,6 +367,8 @@ def build(name, src, out):
     for k, im in spec.items():
         assert im.size == stock[k].size, (name, k, im.size, stock[k].size)
         u.images[k] = image_blob(im)
+    if name == 'BmwSoundSetting':
+        add_start_max_volume(u)
     text_colours(u)
     open(out, 'wb').write(u.build())
     return len(spec)

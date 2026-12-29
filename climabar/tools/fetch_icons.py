@@ -161,10 +161,8 @@ def main(assets, cache):
             composite(svg(cache, symbol), label, colour, size, os.path.join(assets, f'{name}_{state}.png'))
     fan_panel(cache, assets)
     digits(assets)
-    # now playing cover symbols: music note (legacy popup), Bluetooth and radio (home_media)
+    # now playing cover symbol (legacy popup)
     render(svg(cache, 'music_note'), '#ffffff', (NOTE_PX, NOTE_PX), os.path.join(assets, 'np_note.png'))
-    render(svg(cache, 'bluetooth'), '#dce2e4', (NOTE_PX, NOTE_PX), os.path.join(assets, 'np_bt.png'))
-    render(svg(cache, 'radio'), '#dce2e4', (NOTE_PX, NOTE_PX), os.path.join(assets, 'np_radio.png'))
     for name, symbol in WIDGET_ICONS:
         render(svg(cache, symbol), '#dce2e4', (WIDGET_ICON_PX, WIDGET_ICON_PX), os.path.join(assets, name + '.png'))
     for name, (symbol, colour) in AIRFLOW.items():

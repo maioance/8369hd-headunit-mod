@@ -45,19 +45,23 @@ TEXT_BUTTONS = {             # (normal, on, disabled): text
 ICON_PX = 34
 
 # --- centre layout (window 0 coordinates; the window starts at screen y 69) --------------------
-FREQ_DIGIT_H = 44            # big frequency digits (stock: 73, metallic)
-# climabar.mod draws the live RDS PS (or the frequency) where the big frequency is, in the same font and size
-# (layout.json "radio_name"): the stock frequency digits, "MHz" and the small PS title are moved out of sight.
-# False: stock layout (PS title above the frequency).
+# Open vertical centre region: window y 114 (bottom of status row) .. 304 (slider divider), midpoint y = 209.
+FREQ_DIGIT_H = 44            # cap height of big station title / frequency (Noto Sans 61 px)
+# Native big station title: ViewShowStrMainFreqNum uses RadioRds.data's native image-font (tail[0], extended to
+# full printable ASCII) hooked to climabar.mod (patch_initaxf.py radio_name) so the firmware draws live RDS PS
+# (or frequency) directly on layer 0 with zero overlay lag. The small PS title, "MHz" and band ("FM-1") are hidden.
 MODULE_STATION = True
 # The preset buttons keep their stock text: climabar.mod only changes what it says (the learned station name,
 # init.axf patch preset_names), the firmware draws it. True = hide it (only for a module that draws the names itself).
 MODULE_PRESETS = False
 PS_RECT = (112, 126, 800, 44)        # stock station name (when MODULE_STATION is False), centred
-FREQ_RECT = (362, 184, 300, 50)      # frequency digits, centred (screen y 253)
-BAND_RECT = (240, 194, 110, 36)      # FM-1 / AM-1, right-aligned towards the frequency
-UNIT_RECT = (674, 194, 100, 36)      # MHz / KHz
-PTY_RECT = (362, 240, 300, 30)       # programme type, centred
+STATION_RECT = (182, 171, 660, 76)   # native big RDS PS / frequency, centred at (512, 209) between the arrows
+FREQ_RECT = (362, 184, 300, 50)      # stock frequency digits (when MODULE_STATION is False)
+ARROW_L_RECT = (110, 170, 55, 78)    # left tune arrow, vertically centred at y = 209, symmetric with right arrow
+ARROW_R_RECT = (859, 170, 55, 78)    # right tune arrow (1024 - 110 - 55 = 859)
+BAND_RECT = (2000, 0, 10, 10)        # FM-1 / AM-1 hidden for a cleaner centred layout
+UNIT_RECT = (674, 194, 100, 36)      # MHz / KHz (hidden when MODULE_STATION is True)
+PTY_RECT = (362, 248, 300, 30)       # programme type, centred cleanly below the station name
 
 STATUS_Y = 86                        # stereo / DX / search icons: up on the row with 87.50 ... 108.00
 LOC_Y = 84                           # the "DX" text on that row too
@@ -253,15 +257,40 @@ def build_images(u, cache):
         img[kn] = text_button(size_of(u, kn), text, 'normal')
         img[ko] = text_button(size_of(u, ko), text, 'on')
         img[kd] = text_button(size_of(u, kd), text, 'off')
-    font_digit = ImageFont.truetype(FONT, round(FREQ_DIGIT_H / 0.72))       # frequency digits
-    asc = font_digit.getbbox('0')[1]
-    for k, ch in zip(range(63, 74), '0.98765432 1'.replace(' ', '')):
-        w = round(font_digit.getlength(ch)) + 2
-        g = Image.new('RGBA', (w, FREQ_DIGIT_H), (0, 0, 0, 0))
-        ImageDraw.Draw(g).text((1, -asc), ch, font=font_digit, fill=rgba(TEXT))
-        img[k] = g
+    font_digit = ImageFont.truetype(FONT, round(FREQ_DIGIT_H / 0.72))       # 61 px Noto Sans glyphs
+    cap_top, cap_bot = font_digit.getbbox('H')[1], font_digit.getbbox('H')[3]
+    glyph_h = 74                                                              # room for accents + descenders
+    y_draw = round(glyph_h / 2 - (cap_top + cap_bot) / 2)                     # centre cap-height at glyph_h / 2
+    stock_chars = '0.987654321'
+    extra_chars = [chr(c) for c in range(32, 127) if chr(c) not in stock_chars] if MODULE_STATION else []
+
+    def render_glyph(ch):
+        adv = max(1, round(font_digit.getlength(ch)))
+        bb = font_digit.getbbox(ch)
+        if bb is None:
+            return Image.new('RGBA', (adv, glyph_h), (0, 0, 0, 0))
+        x0 = max(0, -bb[0])
+        w = max(adv, x0 + bb[2])
+        g = Image.new('RGBA', (w, glyph_h), (0, 0, 0, 0))
+        ImageDraw.Draw(g).text((x0, y_draw), ch, font=font_digit, fill=rgba(TEXT))
+        return g
+
+    for k, ch in zip(range(63, 74), stock_chars):
+        img[k] = render_glyph(ch)
     for k, im in img.items():
         u.images[k] = image_blob(im)
+    if MODULE_STATION:
+        # Extend tail[0] (native image-font table) from digits-only to all printable ASCII so ViewShowStrMainFreqNum
+        # renders live RDS station names natively without an overlay layer.
+        glyph_map = [(ord(ch), 63 + i) for i, ch in enumerate(stock_chars)]
+        for ch in extra_chars:
+            idx = len(u.images)
+            u.images.append(image_blob(render_glyph(ch)))
+            glyph_map.append((ord(ch), idx))
+        t0 = bytearray(struct.pack('<III', 12 + 8 * len(glyph_map), 4, len(glyph_map)))
+        for code, idx in glyph_map:
+            t0 += struct.pack('<II', code, idx)
+        u.tail[0] = bytes(t0)
 
 
 def set_text(raw, rel, rect=None, align=None, colours=None):
@@ -283,7 +312,13 @@ def relayout(u):
         elif n == 'ViewShowStrPtyType':
             set_text(raw, rel, PTY_RECT, ALIGN_CENTRE, (DIM, DIM, ON, OFF))
         elif n == 'ViewShowStrMainFreqNum':
-            set_text(raw, rel, (2000, 0, 10, 10) if MODULE_STATION else FREQ_RECT, ALIGN_CENTRE)
+            set_text(raw, rel, STATION_RECT if MODULE_STATION else FREQ_RECT, ALIGN_CENTRE)
+        elif t == 1 and n == '':
+            ax = I(raw, rel + 0xd4)
+            if ax < 200:
+                struct.pack_into('<iiII', raw, rel + 0xd4, *ARROW_L_RECT)
+            elif ax > 800:
+                struct.pack_into('<iiII', raw, rel + 0xd4, *ARROW_R_RECT)
         elif n in ('ViewShowStrMinFreqNum', 'ViewShowStrMaxFreqNum', 'ViewShowStrLoc'):
             set_text(raw, rel, colours=(DIM, DIM, ON, OFF))
             if n == 'ViewShowStrLoc':

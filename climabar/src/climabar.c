@@ -50,11 +50,18 @@ enum { AC_REARLIGHT = 0, AC_MAXFRONT = 4, AC_DUAL = 8, AC_AUTOLOW = 12, AC_AUTOH
 #define LINK_AA_WIRELESS 6
 #define LINK_ACTIVE   96                                 /* int: set by the link's event callback while a session runs */
 #define BT_SEND       ((void (*)(const char *))0xe91930e8) /* line to the BT module, e.g. "AT#CD" (disconnect) */
+#define SYS_SETUP_PTR ((uint8_t *volatile *)0xe9328968)  /* CSystemSetup config block (+0x99c = startUpMaxVolume) */
+#define CFG_START_MAX_VOL 0x99c
+#define CFG_GET_PATH  ((void (*)(char *))0xe91b4cd0)
+#define CFG_INI_SET   ((void (*)(const char *, const char *, const char *, const char *))0xe91cbad8)
+#define CFG_INI_FLUSH ((void (*)(const char *))0xe91cbb10)
+#define CFG_FLUSH_FS  ((void (*)(void))0xe91a1f52)       /* CarApi_FlushCacheAsync */
 
 static melis_mp g_mp;
 static int g_disp = -1;
 static volatile int g_quit;
 static int g_strip_on;                 /* the climate strip is shown (the Home widgets give way to it) */
+static volatile int g_media_src;       /* active media source for Home tiles: 0 = none, 1 = Radio, 2 = BT Music */
 
 /* ---- diagnostic log: only when a USB stick holds an (empty) climabar_log.txt ----
  * Lines are kept in RAM and the file is rewritten at most once a second (log_flush, from the UI loop), so writing
@@ -507,6 +514,154 @@ void outside_temp_text(char *buf, long a1, long a2, int32_t *cache, int32_t *dir
 	*dirty = 1;
 	if (valid) widget_text(buf, v, 1, 0xb0c2, 'C');
 	else buf[0] = 0;
+}
+
+/* Track the active media source (1 = Radio, 2 = BT Music, 0 = none) from the UI poll loop so native Home tile
+ * controls (home_tile_icon / home_tile_text) switch between idle and live now-playing states cleanly. */
+static void media_src_poll(void)
+{
+	static int prev_bt_play;
+	static char prev_bt_t[32];
+	const uint8_t *o = *BT_OBJ_PTR;
+	int bt_ok = in_ram((uintptr_t)o) && o[12] == 2;
+	int bt_play = bt_ok && o[13] == 3;
+	int bt_tchg = 0;
+	if (bt_ok) {
+		for (int i = 0; i < 31; i++) {
+			char c = (char)o[BT_ID3_TITLE + i];
+			if (c != prev_bt_t[i]) bt_tchg = 1;
+			prev_bt_t[i] = c;
+			if (!c) break;
+		}
+		if (!prev_bt_t[0]) bt_tchg = 0;
+	} else prev_bt_t[0] = 0;
+	if (app_is("Radio")) g_media_src = 1;
+	else if ((app_is("Bt") && BT_PAGE == 201 && bt_ok) || (bt_play && !prev_bt_play) || bt_tchg) g_media_src = 2;
+	else if (g_media_src == 2 && !bt_ok) g_media_src = 0;
+	prev_bt_play = bt_play;
+}
+
+/* Native two-state image handler for Home's Radio (want_src=1) and BT (want_src=2) tile rings:
+ * 'c' (99) = idle big ring, 'n' (110) = active smaller ring (leaving room for two live text lines below). */
+void home_tile_icon(uint8_t *state_out, int32_t *cache, int32_t *dirty, long want_src)
+{
+	int32_t key = g_media_src == (int)want_src ? 2 : 1;
+	if (*cache == key) return;
+	*cache = key;
+	*dirty = 1;
+	*state_out = key == 2 ? 'n' : 'c';
+}
+
+static int copy_clip(char *dst, const char *src, int len, int max_chars)
+{
+	if (len <= max_chars) {
+		for (int i = 0; i < len; i++) dst[i] = src[i];
+		dst[len] = 0;
+		return len;
+	}
+	int n = max_chars - 3;
+	/* avoid splitting a multi-byte UTF-8 sequence */
+	while (n > 0 && ((unsigned char)src[n] & 0xc0) == 0x80) n--;
+	for (int i = 0; i < n; i++) dst[i] = src[i];
+	dst[n++] = '.'; dst[n++] = '.'; dst[n++] = '.';
+	dst[n] = 0;
+	return n;
+}
+
+/* Native string handler for Home's Radio & BT tiles (Main.data win[0], called via climabar_hooks entries 9..14):
+ * slot 0 = Radio idle label ("Radio" / ""), 1 = Radio title ("KISS FM" / "FM 87.50 MHz"), 2 = Radio sub ("87.50 MHz"),
+ * slot 3 = BT idle label ("BT" / ""),       4 = BT title (song title / "BT Music"),       5 = BT sub (artist). */
+void home_tile_text(char *buf, long slot, long unused, int32_t *cache, int32_t *dirty)
+{
+	int src = g_media_src;
+	char out[64];
+	int len = 0;
+	(void)unused;
+	out[0] = 0;
+	if (slot == 0) {
+		if (src != 1) { const char *s = "Radio"; while (s[len]) { out[len] = s[len]; len++; } out[len] = 0; }
+	} else if (slot == 3) {
+		if (src != 2) { const char *s = "BT"; while (s[len]) { out[len] = s[len]; len++; } out[len] = 0; }
+	} else if ((slot == 1 || slot == 2) && src == 1) {
+		uint32_t band = RADIO[0], f = RADIO_FREQ;
+		char ps[8], nm[16];
+		int nlen = 0;
+		for (int i = 0; i < 8; i++) ps[i] = RADIO_PS[i];
+		int b = 0, e = band <= 2 ? trimmed(ps) : 0;
+		while (b < e && ps[b] == ' ') b++;
+		for (int i = b; i < e && nlen < 15; i++) nm[nlen++] = ps[i];
+#if PRESET_NAMES
+		if (!nlen && band <= 2) {
+			int idx = tab_index(f);
+			if (idx >= 0) {
+				const char *tn = g_tab.e[idx].name;
+				int tl = trimmed(tn);
+				for (int i = 0; i < tl && nlen < 15; i++) nm[nlen++] = tn[i];
+			}
+		}
+#endif
+		char fbuf[24];
+		int fl = freq_text(fbuf, band, f);
+		const char *unit = band <= 2 ? " MHz" : " kHz";
+		for (int i = 0; unit[i]; i++) fbuf[fl++] = unit[i];
+		if (slot == 1) {
+			if (nlen) len = copy_clip(out, nm, nlen, 18);
+			else {
+				const char *pfx = band <= 2 ? "FM " : "AM ";
+				for (int i = 0; pfx[i]; i++) out[len++] = pfx[i];
+				for (int i = 0; i < fl; i++) out[len++] = fbuf[i];
+				out[len] = 0;
+			}
+		} else if (nlen) {
+			for (int i = 0; i < fl; i++) out[len++] = fbuf[i];
+			out[len] = 0;
+		}
+	} else if ((slot == 4 || slot == 5) && src == 2) {
+		const uint8_t *o = *BT_OBJ_PTR;
+		if (in_ram((uintptr_t)o) && o[12] == 2) {
+			int off = slot == 4 ? BT_ID3_TITLE : BT_ID3_TITLE + 0x100;
+			char tmp[80];
+			int tl = 0;
+			for (; tl < 76 && o[off + tl]; tl++) tmp[tl] = (char)o[off + tl];
+			if (tl) len = copy_clip(out, tmp, tl, 19);
+			else if (slot == 4) { const char *s = "BT Music"; while (s[len]) { out[len] = s[len]; len++; } out[len] = 0; }
+		}
+	}
+	uint32_t h = 2166136261u ^ (uint32_t)(slot + 1) * 16777619u;
+	for (int i = 0; i < len; i++) h = (h ^ (uint8_t)out[i]) * 16777619u;
+	int32_t key = (int32_t)(h ? h : 1u);
+	if (*cache == key) return;
+	*cache = key;
+	*dirty = 1;
+	for (int i = 0; i <= len; i++) buf[i] = out[i];
+}
+
+/* Native big station title / frequency on the Radio screen (ViewShowStrMainFreqNum, called through
+ * climabar_hooks + 0x78, see tools/patch_initaxf.py radio_name): shows the live RDS PS (or the
+ * frequency while there is none) using RadioRds.data's native image-font (tail[0], 61 px Noto Sans),
+ * so the firmware draws it directly on layer 0 and it disappears on the exact frame Radio closes. */
+void radio_name_text(char *buf, long a1, long a2, int32_t *cache, int32_t *dirty)
+{
+	uint32_t band = RADIO[0], f = RADIO_FREQ;
+	char ps[8], out[16];
+	int len = 0;
+	(void)a1; (void)a2;
+	for (int i = 0; i < 8; i++) ps[i] = RADIO_PS[i];
+	int b = 0, e = band <= 2 ? trimmed(ps) : 0;
+	while (b < e && ps[b] == ' ') b++;
+	for (int i = b; i < e && len < 15; i++) {
+		uint8_t c = (uint8_t)ps[i];
+		out[len++] = (c >= 32 && c < 127) ? (char)c : ' ';
+	}
+	if (!len) len = freq_text(out, band, f);
+	out[len] = 0;
+	uint32_t h = 2166136261u ^ 0x524e414du;
+	for (int i = 0; i < len; i++) h = (h ^ (uint8_t)out[i]) * 16777619u;
+	int32_t key = (int32_t)(h ? h : 1u);
+	if (*cache == key) return;
+	*cache = key;
+	*dirty = 1;
+	for (int i = 0; i <= len; i++) buf[i] = out[i];
 }
 
 /* ---- overlay: one full-screen layer (ch1, layer 2) for everything outside the climate strip ---- */
@@ -1132,6 +1287,36 @@ static void aa_manage(int bt)
 	}
 }
 
+/* Persist startUpMaxVolume changes made in Setup > Volume settings (BmwSoundSetting.data commands 1608/1609):
+ * those commands update CSystemSetup's RAM copy (+0x99c) without saving E:\Config.ini (normally done only by the
+ * Factory Settings Save button). Debounce by 1 s so rapid +/- taps write flash once, then flush + update CRC. */
+static void start_vol_save_poll(void)
+{
+	static int primed, dirty;
+	static int32_t last;
+	static uint32_t save_at;
+	const uint8_t *cfg = *SYS_SETUP_PTR;
+	if (!in_ram((uintptr_t)cfg)) return;
+	int32_t v = *(const int32_t *)(cfg + CFG_START_MAX_VOL);
+	if (v < 0 || v > 35) return;
+	if (!primed) { last = v; primed = 1; return; }
+	uint32_t now = esKRNL_TimeGet();
+	if (v != last) { last = v; dirty = 1; save_at = now + 100; }
+	if (dirty && (int32_t)(now - save_at) >= 0) {
+		char path[256], num[8];
+		int n = 0;
+		if (v >= 10) num[n++] = (char)('0' + v / 10);
+		num[n++] = (char)('0' + v % 10);
+		num[n] = 0;
+		CFG_GET_PATH(path);
+		CFG_INI_SET("STARTUP", "startUpMaxVolume", num, path);
+		CFG_INI_FLUSH(path);
+		CFG_FLUSH_FS();
+		dirty = 0;
+		lg("saved startUpMaxVolume=%d", v);
+	}
+}
+
 static void ui_thread(void *arg)
 {
 	uint8_t last[AC_SNAPSHOT];
@@ -1205,6 +1390,8 @@ static void ui_thread(void *arg)
 #if OVERLAY
 		overlay_poll(s);
 #endif
+		media_src_poll();
+		start_vol_save_poll();
 		{
 			const uint8_t *bto = *BT_OBJ_PTR;
 			aa_manage(in_ram((uintptr_t)bto) ? bto[12] : 254);
