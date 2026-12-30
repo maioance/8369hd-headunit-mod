@@ -43,8 +43,8 @@ The stock firmware's accent was teal; stock art that keeps it is turned white-gr
   four): carbon & crimson, honeycomb vignette, pure night, ambient horizon. Baseline JPEG, 4:4:4.
 - **Home** (`home/build_home.py`, `HOME_STYLE=grid`): six glass tiles on one page (2 x 3), each a thin ring with the
   symbol and a short red arc on top, label below. When Radio or BT Music is active, that tile switches natively over
-  its real frosted-glass card to a smaller ring with two live lines below (RDS station + frequency, or song title +
-  artist).
+  its real frosted-glass card to a smaller ring, a subtle white outline, and two live lines below (RDS station +
+  frequency, or song title + artist).
 - **Radio** (`radio/build_radio.py`): band badge (`FM-1`) removed; left/right `<` `>` tune arrows and the big 61 px
   Noto Sans station title / frequency (drawn natively via `RadioRds.data`'s ASCII image-font) are centred horizontally
   and vertically between the status row and the divider, with PTY centred beneath.

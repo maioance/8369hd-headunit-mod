@@ -784,10 +784,18 @@ def main(src, out, wall_dir=None):
     print(f'{out}: restyled ({HOME_STYLE})')
 
 
-def tile_ring_only(size, symbol, sym_px, cy, active=False):
-    """transparent ring + symbol layer for native dynamic Home tiles (composited by firmware over real glass)"""
+def tile_ring_only(size, symbol, sym_px, cy, active=False, radius=20):
+    """transparent ring + symbol layer for native dynamic Home tiles (composited by firmware over real glass);
+    active state adds a subtle white rounded border matching the glass card's outline."""
     w, h = size
     im = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    if active:
+        f = 4
+        ov = Image.new('RGBA', (w * f, h * f), (0, 0, 0, 0))
+        ImageDraw.Draw(ov).rounded_rectangle(
+            (0, 0, w * f - 1, h * f - 1), radius=radius * f,
+            outline=TEXT + (135,), width=round(1.5 * f))
+        im.alpha_composite(ov.resize((w, h), Image.LANCZOS))
     pedestal(im, w // 2, cy, round(sym_px * (1.02 if active else 0.95)), False, fill_a=0)
     sym = material(symbol, SYMBOL_COLOUR, sym_px)
     im.alpha_composite(sym, ((w - sym.width) // 2, cy - sym.height // 2))
@@ -795,9 +803,9 @@ def tile_ring_only(size, symbol, sym_px, cy, active=False):
 
 
 def add_dynamic_media_tiles(u, lay):
-    """Native dynamic Radio (idx 1) and BT (idx 3) tiles on Home: two-state ring image control (big idle <->
-    small active) + native text controls (idle 32px label, active title + subtitle), all drawn by init.axf over
-    the real frosted-glass button (zero overlay workaround). Handler hooks: patch_initaxf.py home_tile_media."""
+    """Native dynamic Radio (idx 1) and BT (idx 3) tiles on Home: two-state ring+border image control (big idle <->
+    small active + subtle red border) + native text controls (idle 32px label, active title + subtitle), all drawn by
+    init.axf over the real frosted-glass button (zero overlay workaround). Handler hooks: patch_initaxf.py home_tile_media."""
     w1, b1 = u.windows[1]
     mute_rec = time_rec = None
     for t, o in w1.children(b1):
@@ -834,12 +842,11 @@ def add_dynamic_media_tiles(u, lay):
     w0, b0 = u.windows[0]
     for idx, sym, img_nm, idle_nm, title_nm, sub_nm, idle_txt in tiles:
         x, y, bw, bh = lay[idx]['rect']
-        rh = 134
         img_big = len(u.images)
-        u.images.append(image_blob_argb(tile_ring_only((bw, rh), sym, 56, 76, active=False)))
+        u.images.append(image_blob_argb(tile_ring_only((bw, bh), sym, 56, 76, active=False)))
         img_small = len(u.images)
-        u.images.append(image_blob_argb(tile_ring_only((bw, rh), sym, 34, 58, active=True)))
-        w0 = add_child(w0, b0, make_ring_ctrl(img_nm, (x, y, bw, rh), img_big, img_small), 4)
+        u.images.append(image_blob_argb(tile_ring_only((bw, bh), sym, 34, 58, active=True)))
+        w0 = add_child(w0, b0, make_ring_ctrl(img_nm, (x, y, bw, bh), img_big, img_small), 4)
         w0 = add_child(w0, b0, make_str(idle_nm,  (x,      y + bh - 64, bw,      44), 32, bgr(TEXT), idle_txt), 0)
         w0 = add_child(w0, b0, make_str(title_nm, (x + 14, y + 114,     bw - 28, 36),  0, bgr(TEXT), ''), 0)
         w0 = add_child(w0, b0, make_str(sub_nm,   (x + 14, y + 150,     bw - 28, 32),  0, bgr(DIM),  ''), 0)

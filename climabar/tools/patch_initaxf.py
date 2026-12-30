@@ -40,6 +40,12 @@ Each patch checks the original bytes first, so it refuses to touch another firmw
   radio_name: the Radio screen's big main title (ViewShowStrMainFreqNum in Radio's string table, 0xe9277be8) points
               to climabar_hooks entry 15 (0xe9000078 -> radio_name_text), rendering live RDS PS (or frequency) using
               RadioRds.data's native ASCII image-font directly on layer 0 with zero overlay lag on screen switch.
+  can_poll_always: the CAN task normally waits until the Home screen ("Main") has been visited at least once before
+              latching bit 0 of 0xe932b260 (which gates 0xe91e4bba, the Raise CAN 2e 90 02 41 02 2a request for
+              outside temperature and trip computer data). When the unit boots straight into Radio or BT Music,
+              outside temperature stayed blank until Home was pressed. Dropping the "Main" check lets polling start
+              immediately after the CAN handshake on any screen.
+              0xe91e3532  c.bnez a0,0xe91e3548  ->  c.nop
   climate_no_popup: a climate change no longer opens the full-screen AirCondition app (climabar.mod shows its strip);
               the full climate page still opens from its button and refreshes. The climate decoder (0xe91e2566) opens
               the app unless the climate UI block's +4 is set (then it only marks a refresh): the check is gone.
@@ -104,6 +110,7 @@ PATCHES = {
         (0xe9271518 + 8, bytes.fromhex('c26416e900000000'), (0xe9000070).to_bytes(8, 'little')),  # ViewShowStrMD2    -> BT sub
     ],
     'radio_name': (0xe9277be8 + 8, bytes.fromhex('026e17e900000000'), (0xe9000078).to_bytes(8, 'little')),  # Radio: ViewShowStrMainFreqNum -> radio_name_text
+    'can_poll_always': (0xe91e3532, bytes.fromhex('19e9'), bytes.fromhex('0100')),
 }
 
 

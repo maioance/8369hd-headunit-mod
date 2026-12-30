@@ -67,6 +67,7 @@ Small byte patches, each checking the stock bytes first (another firmware versio
 | `out_temp_binding` | the status bar's outside-temperature control works on every screen (hook in climabar.mod) |
 | `home_tile_media` | Home's Radio and BT tiles switch natively between idle (big ring + label) and active (small ring + live media text) |
 | `radio_name` | Radio's main title (`ViewShowStrMainFreqNum`) renders live RDS PS or frequency natively via `RadioRds.data`'s ASCII image-font |
+| `can_poll_always` | starts polling the CAN box for outside temperature / trip data (`0x90 0x41 0x02`) immediately on any screen, not only after visiting Home |
 
 The patch descriptions in the script give the addresses and the reasoning.
 
